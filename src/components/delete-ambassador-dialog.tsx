@@ -89,7 +89,7 @@ export function DeleteAmbassadorDialog({
           </Dialog.Title>
           <Dialog.Description className="mt-1.5 text-[13.5px] leading-relaxed text-ink-soft">
             Their login, points, downloads, submissions and payouts are deleted
-            for good. To keep their history for 30 days instead, suspend them.
+            for good. To keep their history instead, suspend them.
           </Dialog.Description>
 
           <form onSubmit={submit} className="mt-4 space-y-4">
@@ -224,7 +224,7 @@ export function DeleteAmbassadorsDialog({
           <Dialog.Description className="mt-1.5 text-[13.5px] leading-relaxed text-ink-soft">
             Their logins, points, downloads, submissions and payouts are deleted
             for good. Their referral codes are offered to the next people you
-            add. To keep their history for 30 days instead, suspend them.
+            add. To keep their history instead, suspend them.
           </Dialog.Description>
 
           <form onSubmit={submit} className="mt-4 space-y-4">

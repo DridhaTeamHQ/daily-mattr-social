@@ -740,8 +740,8 @@ export async function setAmbassadorStatus(
     }
 
     // Admins can write profiles under RLS, so no service-role needed here.
-    // Suspending also starts their 30 days in suspended_ambassadors — that is
-    // the trigger from 0057, not this update.
+    // Suspending also archives them in suspended_ambassadors — that is the
+    // trigger from 0057, not this update. Nothing deletes them automatically.
     const { error } = await supabase
       .from("profiles")
       .update({
@@ -785,7 +785,7 @@ export async function setAmbassadorStatus(
       message: newCode
         ? `Reinstated with new code ${newCode}`
         : status === "suspended"
-          ? "Suspended — deleted for good in 30 days unless reinstated"
+          ? "Suspended"
           : `Marked ${status}`,
     };
   } catch (err) {
@@ -893,7 +893,7 @@ export async function setAmbassadorsStatus(
       : "";
     const what =
       status === "suspended"
-        ? " · deleted in 30 days unless reinstated"
+        ? ""
         : " · each on a new code";
     return { ok: true, message: `${verb} ${changed.length}${what}${tail}` };
   } catch (err) {
@@ -904,8 +904,7 @@ export async function setAmbassadorsStatus(
 /**
  * Permanently deletes an ambassador, straight away.
  *
- * The same thing the 30-day purge does to a suspension nobody reversed:
- * deleting the login cascades to the profile and everything hanging off it —
+ * Deleting the login cascades to the profile and everything hanging off it —
  * points, downloads, submissions, payouts. There is no undo, which is why the
  * dialog makes the admin type the person's code first.
  *

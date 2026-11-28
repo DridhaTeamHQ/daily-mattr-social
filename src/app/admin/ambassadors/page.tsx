@@ -589,7 +589,7 @@ export default async function AmbassadorsPage({
                           ) : (
                             <ReasonDialog
                               title={`Suspend ${row.full_name || row.email}`}
-                              description="Their history is kept for 30 days and their referral code is offered to the next person you add. Reinstate them within 30 days and they carry on, on a new code — otherwise everything is permanently deleted. The reason is sent to them."
+                              description="Their history is kept until you reinstate or delete them, and their referral code is offered to the next person you add. Reinstated, they carry on with everything they had, on a new code. The reason is sent to them."
                               label="Reason"
                               placeholder="Screenshots did not match the campaign"
                               confirmLabel="Suspend"

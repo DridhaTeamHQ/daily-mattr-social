@@ -190,7 +190,7 @@ function SelectionBar({
             action={setAmbassadorsStatus.bind(null, toSuspend, "suspended")}
             onSuccess={onClear}
             title={`Suspend ${suspendCount} ${suspendCount === 1 ? "ambassador" : "ambassadors"}`}
-            description={`Their history is kept for 30 days and their referral codes are offered to the next people you add. Reinstated within 30 days, they carry on on new codes — otherwise everything is permanently deleted. All ${suspendCount} are sent this same reason.`}
+            description={`Their history is kept until you reinstate or delete them, and their referral codes are offered to the next people you add. Reinstated, they carry on with everything they had, on new codes. All ${suspendCount} are sent this same reason.`}
             label="Reason"
             placeholder="Screenshots did not match the campaign"
             confirmLabel={`Suspend ${suspendCount}`}

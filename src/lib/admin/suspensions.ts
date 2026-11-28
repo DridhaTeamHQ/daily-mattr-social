@@ -7,9 +7,10 @@ import { nextReferralCode } from "@/lib/referral-code";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
- * Suspended and deleted ambassadors: whose codes can be handed on, and who is
- * past the 30 days and gets deleted. The suspension archive is written by a
- * trigger (0057); codes from deleted people are recorded here (0058).
+ * Suspended and deleted ambassadors: whose codes can be handed on. A
+ * suspension is kept until an admin reinstates or deletes the person — nothing
+ * is deleted automatically. The suspension archive is written by a trigger
+ * (0057); codes from deleted people are recorded here (0058).
  */
 
 type Db = SupabaseClient<Database>;
@@ -268,75 +269,4 @@ export async function issueCodeOnReinstate(
     if (error.code !== "23505") throw error;
   }
   throw new Error("Couldn't issue a new referral code. Try again.");
-}
-
-/**
- * Permanently deletes everyone whose 30 days are up.
- *
- * Deleting the login is enough: the profile cascades from auth.users, and
- * every table that hangs off a profile — points, downloads, submissions, this
- * archive — cascades from that. The audit row keeps a name and a code so the
- * deletion can be explained later, and a code nobody took is kept so it can
- * be offered to the next person added.
- */
-export async function purgeExpiredSuspensions(): Promise<{
-  deleted: number;
-  failed: number;
-}> {
-  const db = createAdminClient();
-
-  const { data: due, error } = await db
-    .from("suspended_ambassadors")
-    .select(
-      "ambassador_id, full_name, referral_code, batch, suspended_at, purge_after, code_reassigned_to",
-    )
-    .lte("purge_after", new Date().toISOString());
-  if (error) throw error;
-
-  let deleted = 0;
-  let failed = 0;
-
-  for (const row of due ?? []) {
-    // The trigger clears the archive on reinstatement, but a row is about to
-    // be destroyed for good, so the status is checked once more first.
-    const { data: profile } = await db
-      .from("profiles")
-      .select("status")
-      .eq("id", row.ambassador_id)
-      .maybeSingle();
-    if (profile && profile.status !== "suspended") continue;
-
-    const { error: deleteError } = await db.auth.admin.deleteUser(
-      row.ambassador_id,
-    );
-    if (deleteError) {
-      console.error("purge.suspended", row.ambassador_id, deleteError);
-      failed++;
-      continue;
-    }
-
-    if (!row.code_reassigned_to) {
-      await recordReleasedCode(db, {
-        code: row.referral_code,
-        fromName: row.full_name,
-        batch: row.batch,
-        reason: "purged",
-      });
-    }
-
-    await db.from("audit_log").insert({
-      actor_id: null,
-      action: "ambassador.purge",
-      entity_type: "profile",
-      entity_id: row.ambassador_id,
-      meta: {
-        full_name: row.full_name,
-        referral_code: row.referral_code,
-        suspended_at: row.suspended_at,
-      } as never,
-    });
-    deleted++;
-  }
-
-  return { deleted, failed };
 }

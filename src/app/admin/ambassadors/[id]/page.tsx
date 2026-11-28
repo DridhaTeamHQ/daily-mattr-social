@@ -69,10 +69,10 @@ export default async function AmbassadorDetailPage({ params }: { params: Promise
         p_version: version,
       }),
       getZones(),
-      // The 30-day clock and the code they had, if they are suspended (0057).
+      // The code they had, if they are suspended (0057).
       supabase
         .from("suspended_ambassadors")
-        .select("purge_after, referral_code, code_reassigned_at")
+        .select("referral_code, code_reassigned_at")
         .eq("ambassador_id", id)
         .maybeSingle(),
     ]);
@@ -162,8 +162,7 @@ export default async function AmbassadorDetailPage({ params }: { params: Promise
             </p>
             {suspension && (
               <p className="mt-1 text-[12.5px] font-extrabold text-white">
-                Permanently deleted on {formatDate(suspension.purge_after)}{" "}
-                unless reinstated
+                Suspended
                 {suspension.code_reassigned_at
                   ? ` · ${suspension.referral_code} now belongs to someone new`
                   : ` · ${suspension.referral_code} is free for the next person added`}
@@ -194,7 +193,7 @@ export default async function AmbassadorDetailPage({ params }: { params: Promise
             ) : (
               <ReasonDialog
                 title={`Suspend ${name}`}
-                description="Their history is kept for 30 days and their referral code is offered to the next person you add. Reinstate them within 30 days and they carry on, on a new code — otherwise everything is permanently deleted. The reason is sent to them."
+                description="Their history is kept until you reinstate or delete them, and their referral code is offered to the next person you add. Reinstated, they carry on with everything they had, on a new code. The reason is sent to them."
                 label="Reason"
                 placeholder="Screenshots did not match the campaign"
                 confirmLabel="Suspend"
