@@ -58,6 +58,28 @@ function notificationCopy(value: string) {
     .replace(/\bpoints?\b/gi, "completion");
 }
 
+/**
+ * Title and body as shown. Download notices were stored as "N referrals
+ * confirmed / That's X points.", and the points rewrite above turned that
+ * into "That's task completion." — so they are read from the count instead.
+ */
+function notificationText(item: { type: string; title: string; body: string | null }) {
+  if (item.type === "referral_confirmed") {
+    const n = Number(/^(\d+)/.exec(item.title)?.[1] ?? 0);
+    if (n > 0) {
+      const downloads = `${n} app download${n === 1 ? "" : "s"}`;
+      return {
+        title: `${downloads} confirmed`,
+        body: "Added to your confirmed downloads.",
+      };
+    }
+  }
+  return {
+    title: notificationCopy(item.title),
+    body: item.body ? notificationCopy(item.body) : null,
+  };
+}
+
 /** "3m", "2h", "5d" — compact enough for a crowded row. */
 function ago(iso: string): string {
   const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -276,6 +298,7 @@ export function NotificationBell({
               items.map((item) => {
                 const meta = ICONS[item.type] ?? ICONS.account;
                 const Icon = meta.icon;
+                const text = notificationText(item);
 
                 return (
                   <li key={item.id}>
@@ -299,15 +322,15 @@ export function NotificationBell({
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-2">
                           <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-ink">
-                            {notificationCopy(item.title)}
+                            {text.title}
                           </span>
                           <span className="shrink-0 text-[11.5px] text-ink-faint">
                             {ago(item.created_at)}
                           </span>
                         </span>
-                        {item.body && (
+                        {text.body && (
                           <span className="mt-0.5 block text-[12.5px] leading-relaxed text-ink-soft">
-                            {notificationCopy(item.body)}
+                            {text.body}
                           </span>
                         )}
                       </span>

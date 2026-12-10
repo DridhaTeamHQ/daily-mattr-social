@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
-import { assertNotViewingAs } from "@/lib/view-as";
+import { getViewer } from "@/lib/view-as";
 
 /**
  * Marking notifications read.
@@ -13,14 +13,14 @@ import { assertNotViewingAs } from "@/lib/view-as";
  * update sets nothing but `read_at` — the Update type in database.types.ts
  * makes anything else a compile error.
  *
- * The bell shows the previewed student's notifications, so both actions refuse
- * while a preview is running. RLS would refuse the write anyway — there is no
- * admin update policy here — but silently doing nothing looks like a bug in
- * the bell rather than the preview declining to touch somebody's data.
+ * The bell shows the previewed student's notifications, so both actions do
+ * nothing while a preview is running: the admin can still open a notification
+ * and follow its link, but the student's unread state is left alone. Throwing
+ * here instead broke every click in the bell during a preview.
  */
 
 export async function markNotificationRead(id: string): Promise<void> {
-  await assertNotViewingAs();
+  if ((await getViewer())?.isPreview) return;
 
   const supabase = await createClient();
   await supabase
@@ -33,7 +33,7 @@ export async function markNotificationRead(id: string): Promise<void> {
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
-  await assertNotViewingAs();
+  if ((await getViewer())?.isPreview) return;
 
   const supabase = await createClient();
 

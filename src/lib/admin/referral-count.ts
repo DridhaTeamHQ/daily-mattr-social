@@ -122,11 +122,8 @@ export async function applyReferralCount(
     await notify({
       profileId,
       type: "referral_confirmed",
-      title: `${toAdd} referral${toAdd === 1 ? "" : "s"} confirmed`,
-      body:
-        perReferral > 0
-          ? `That's ${toAdd * perReferral} points.`
-          : "Your download count went up.",
+      title: `${toAdd} app download${toAdd === 1 ? "" : "s"} confirmed`,
+      body: "Added to your confirmed downloads.",
       href: "/dashboard/referrals",
       meta: { added: toAdd },
     }).catch(() => {});
