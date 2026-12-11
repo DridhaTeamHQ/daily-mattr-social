@@ -122,8 +122,8 @@ export async function applyReferralCount(
     await notify({
       profileId,
       type: "referral_confirmed",
-      title: `${toAdd} app download${toAdd === 1 ? "" : "s"} confirmed`,
-      body: "Added to your confirmed downloads.",
+      title: "Installs added",
+      body: "Your install count has been updated.",
       href: "/dashboard/referrals",
       meta: { added: toAdd },
     }).catch(() => {});

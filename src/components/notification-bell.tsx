@@ -61,18 +61,15 @@ function notificationCopy(value: string) {
 /**
  * Title and body as shown. Download notices were stored as "N referrals
  * confirmed / That's X points.", and the points rewrite above turned that
- * into "That's task completion." — so they are read from the count instead.
+ * into "That's task completion." The count is left out on purpose: a count
+ * lowered and raised again made the notices add up to more than the installs.
  */
 function notificationText(item: { type: string; title: string; body: string | null }) {
   if (item.type === "referral_confirmed") {
-    const n = Number(/^(\d+)/.exec(item.title)?.[1] ?? 0);
-    if (n > 0) {
-      const downloads = `${n} app download${n === 1 ? "" : "s"}`;
-      return {
-        title: `${downloads} confirmed`,
-        body: "Added to your confirmed downloads.",
-      };
-    }
+    return {
+      title: "Installs added",
+      body: "Your install count has been updated.",
+    };
   }
   return {
     title: notificationCopy(item.title),
