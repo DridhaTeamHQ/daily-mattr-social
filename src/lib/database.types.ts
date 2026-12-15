@@ -1664,6 +1664,23 @@ export type Database = {
           credited: number;
         }[];
       };
+      /** Sets one ambassador's counted installs for a version under a row lock (0060). */
+      set_referral_count: {
+        Args: {
+          p_profile_id: string;
+          p_count: number;
+          p_version: number;
+          p_points: number;
+          p_actor_id: string | null;
+          p_allow_add: boolean;
+        };
+        Returns: {
+          outcome: "ok" | "missing" | "locked";
+          before: number;
+          added: number;
+          removed: number;
+        }[];
+      };
     };
 
     Enums: {

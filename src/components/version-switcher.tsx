@@ -1,13 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, History } from "lucide-react";
 import { toast } from "sonner";
 
 import { setViewingVersion } from "@/lib/admin/version-actions";
 import type { ProgrammeVersion } from "@/lib/programme-version";
 import { cn } from "@/lib/utils";
+
+const MASTER_VALUE = "master";
+const MASTER_PATH = "/admin/master";
 
 /**
  * Which run of the programme the admin console is reading.
@@ -33,16 +36,30 @@ export function VersionSwitcher({
   viewing: number;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [pending, startTransition] = React.useTransition();
 
   if (versions.length < 2) return null;
 
+  // The Master view is a page of its own rather than a run, so it is
+  // "selected" by being on that page and never touches the cookie.
+  const onMaster = pathname.startsWith(MASTER_PATH);
   const current = versions.find((version) => version.id === viewing);
-  const lookingBack = current ? !current.isActive : false;
+  const lookingBack = !onMaster && current ? !current.isActive : false;
 
   function choose(next: string) {
+    if (next === MASTER_VALUE) {
+      if (!onMaster) router.push(MASTER_PATH);
+      return;
+    }
+
     const id = Number(next);
-    if (!Number.isInteger(id) || id === viewing) return;
+    if (!Number.isInteger(id)) return;
+    if (id === viewing) {
+      // Leaving Master for the run already being read: nothing to set.
+      if (onMaster) router.push("/admin");
+      return;
+    }
 
     startTransition(async () => {
       const result = await setViewingVersion(id);
@@ -50,7 +67,8 @@ export function VersionSwitcher({
         toast.success(result.message);
         // The cookie is read on the server, so the figures only change once
         // the page is asked for again.
-        router.refresh();
+        if (onMaster) router.push("/admin");
+        else router.refresh();
       } else {
         toast.error(result.message);
       }
@@ -69,7 +87,7 @@ export function VersionSwitcher({
       )}
 
       <select
-        value={String(viewing)}
+        value={onMaster ? MASTER_VALUE : String(viewing)}
         disabled={pending}
         onChange={(event) => choose(event.target.value)}
         className={cn(
@@ -88,6 +106,9 @@ export function VersionSwitcher({
             {version.isActive ? " · current" : ""}
           </option>
         ))}
+        <option value={MASTER_VALUE} className="text-ink">
+          Master · all runs
+        </option>
       </select>
 
       <ChevronDown

@@ -5,6 +5,7 @@ import {
   STIPEND_TASKS_ROUTE_DOWNLOADS,
   STIPEND_MIN_DOWNLOADS,
 } from "@/lib/admin/completion";
+import { runWindows } from "@/lib/admin/master";
 import { resolvePeriod } from "@/lib/admin/period";
 import { requireAdmin, taskLabel } from "@/lib/admin/queries";
 import { readAll } from "@/lib/admin/read-all";
@@ -152,18 +153,7 @@ export async function GET() {
   // the next run's start. The first run also takes anything earlier, and the
   // current run anything later. Downloads are never moved, so they keep their
   // own `version`.
-  const windows = versions.map((v, i) => ({
-    id: v.id,
-    start: i === 0 || !v.startedAt ? new Date(0) : new Date(v.startedAt),
-    end:
-      i === versions.length - 1
-        ? null
-        : versions[i + 1].startedAt
-          ? new Date(versions[i + 1].startedAt!)
-          : v.endedAt
-            ? new Date(v.endedAt)
-            : null,
-  }));
+  const windows = runWindows(versions);
   /** The run a moment in time belongs to. */
   const versionAt = (at: string | null | undefined): number => {
     const time = at ? new Date(at).getTime() : Date.now();

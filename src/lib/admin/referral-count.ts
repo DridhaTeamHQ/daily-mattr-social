@@ -8,11 +8,7 @@ import { getActiveVersion } from "@/lib/programme-version";
 import { getUnlockAt, isUnlocked } from "@/lib/settings";
 import { awardReferralBonus } from "@/lib/rewards-engine";
 import { evaluateBadges } from "@/lib/badges";
-import { readAll } from "@/lib/admin/read-all";
 import type { ActionResult } from "@/lib/admin/guards";
-
-/** How many ids go in one void request. */
-const VOID_BATCH = 200;
 
 /**
  * Sets an ambassador's confirmed download count for this run, minus the
@@ -51,129 +47,68 @@ export async function applyReferralCount(
   // it have to be this run's too — otherwise setting a new ambassador to 5
   // would start by voiding five of last run's confirmed downloads.
   const version = await getActiveVersion();
-
-  // Paged: a plain select stops at 1000 rows, and every count past that would
-  // add or void the wrong number. `id` breaks ties so pages can't overlap.
-  const counted = await readAll(
-    (from, to) =>
-      db
-        .from("referral_conversions")
-        .select("id, source, converted_at")
-        .eq("ambassador_id", profileId)
-        .eq("status", "counted")
-        .eq("version", version)
-        .order("converted_at", { ascending: false })
-        .order("id")
-        .range(from, to),
-    "applyReferralCount",
-  );
   const perReferral = await referralPoints();
 
-  // ─── Add ────────────────────────────────────────────────────────────────
-  if (count > counted.length) {
-    // Locked means the standings are final. Installs referred after the
-    // board shut are not this month's, so nothing new is counted until it
-    // reopens. Lowering a count is still allowed — that is a correction.
-    if (!isUnlocked(await getUnlockAt("stipend_unlock_at"))) {
-      return {
-        ok: false,
-        message:
-          "The board is locked, so no new installs can be counted. Reopen it to add more.",
-      };
-    }
+  // Locked means the standings are final. Installs referred after the board
+  // shut are not this month's, so nothing new is counted until it reopens.
+  // Lowering a count is still allowed — that is a correction.
+  const allowAdd = isUnlocked(await getUnlockAt("stipend_unlock_at"));
 
-    const toAdd = count - counted.length;
-    const rows = Array.from({ length: toAdd }, (_, i) => ({
-      ambassador_id: profileId,
-      code: profile.referral_code,
-      // Unique per row, and stable enough that re-running can't double up.
-      external_user_ref: `manual-${profileId}-${Date.now()}-${i}`,
-      source: "manual" as const,
-      status: "counted" as const,
-    }));
+  // Read, add or void, and the flat point rows all happen in one transaction
+  // under a lock on the ambassador (migration 0060). Doing it here in separate
+  // requests let two syncs arriving together both add the same difference.
+  const { data, error } = await db.rpc("set_referral_count", {
+    p_profile_id: profileId,
+    p_count: count,
+    p_version: version,
+    p_points: perReferral,
+    p_actor_id: actorId,
+    p_allow_add: allowAdd,
+  });
+  if (error) throw error;
+  const result = data?.[0];
+  if (!result || result.outcome === "missing") {
+    return { ok: false, message: "That ambassador no longer exists." };
+  }
+  if (result.outcome === "locked") {
+    return {
+      ok: false,
+      message: "The board is locked, so no new installs can be counted. Reopen it to add more.",
+    };
+  }
 
-    const { data: inserted, error } = await db
-      .from("referral_conversions")
-      .insert(rows)
-      .select("id");
-    if (error) throw error;
+  const { added, removed } = result;
 
-    if (perReferral > 0 && inserted?.length) {
-      // Same idempotent source pair the rest of the ledger uses.
-      await db.from("point_ledger").insert(
-        inserted.map((row) => ({
-          ambassador_id: profileId,
-          delta: perReferral,
-          reason: "referral" as const,
-          source_type: "referral_conversion",
-          source_id: row.id,
-          note: "App download confirmed",
-          created_by: actorId,
-        })),
-      );
-    }
-
-    // Past the threshold, later downloads are worth more. Runs after the
-    // flat award so it tops up rather than replacing it, and it is a no-op
-    // when nothing new is owed.
+  if (added > 0 || removed > 0) {
+    // The multiplier uplift is owed on downloads past the threshold, so both
+    // directions recompute it: it tops up after an add, and after a removal it
+    // takes back the bonus paid on installs that were just voided.
     await awardReferralBonus(profileId, actorId).catch(() => {});
     await evaluateBadges(profileId).catch(() => {});
+  }
 
+  if (added > 0) {
     await notify({
       profileId,
       type: "referral_confirmed",
       title: "Installs added",
       body: "Your install count has been updated.",
       href: "/dashboard/referrals",
-      meta: { added: toAdd },
+      meta: { added },
     }).catch(() => {});
   }
 
-  // ─── Remove ─────────────────────────────────────────────────────────────
-  if (count < counted.length) {
-    const toRemove = counted.length - count;
-
-    // Newest manual rows first; imported ones are only touched if there is
-    // nothing manual left to void.
-    const ordered = [
-      ...counted.filter((c) => c.source === "manual"),
-      ...counted.filter((c) => c.source !== "manual"),
-    ].slice(0, toRemove);
-
-    const ids = ordered.map((c) => c.id);
-
-    // In batches: the ids ride in the request URL, and a couple of thousand
-    // of them is more than the API will take in one request.
-    for (let i = 0; i < ids.length; i += VOID_BATCH) {
-      const { error } = await db
-        .from("referral_conversions")
-        .update({ status: "void", notes: "Adjusted by an admin" })
-        .in("id", ids.slice(i, i + VOID_BATCH));
-      if (error) throw error;
-    }
-
-    if (perReferral > 0) {
-      // Compensating rows, never deletions — the original credit stays in
-      // their history beside its reversal.
-      await db.from("point_ledger").insert(
-        ids.map((id) => ({
-          ambassador_id: profileId,
-          delta: -perReferral,
-          reason: "revoke" as const,
-          source_type: "referral_conversion",
-          source_id: id,
-          note: "Referral count corrected",
-          created_by: actorId,
-        })),
-      );
-    }
-
-    // The multiplier uplift is owed on downloads past the threshold, so
-    // taking downloads away has to recompute it too. Reversing only the flat
-    // points left the bonus behind, paid for installs that had just been
-    // voided — and the bigger the correction, the more of it survived.
-    await awardReferralBonus(profileId, actorId).catch(() => {});
-    await evaluateBadges(profileId).catch(() => {});
+  if (removed > 0) {
+    // Without this the ambassador only ever hears about additions, and the
+    // sum of their notifications drifts above the count they can see.
+    await notify({
+      profileId,
+      type: "referral_confirmed",
+      title: `${removed} referral${removed === 1 ? "" : "s"} removed`,
+      body: `Your download count was corrected to ${count}.`,
+      href: "/dashboard/referrals",
+      meta: { removed },
+    }).catch(() => {});
   }
 
   await db.from("audit_log").insert({
@@ -181,7 +116,7 @@ export async function applyReferralCount(
     action: "referral.set_count",
     entity_type: "profile",
     entity_id: profileId,
-    meta: { count, via } as never,
+    meta: { count, via, before: result.before, added, removed } as never,
   });
 
   await invalidateAdminCache();
@@ -190,7 +125,7 @@ export async function applyReferralCount(
   return {
     ok: true,
     message:
-      count === counted.length
+      added === 0 && removed === 0
         ? "No change"
         : `${profile.full_name || "Ambassador"} now shows ${count} download${count === 1 ? "" : "s"}`,
   };
