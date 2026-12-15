@@ -20,12 +20,13 @@ export function Marquee({
 }: {
   items: string[];
   className?: string;
-  tone?: "ink" | "brand" | "reel";
+  tone?: "ink" | "brand" | "reel" | "danger";
 }) {
   const skin = {
     ink: "bg-ink text-brand",
     brand: "bg-brand text-ink",
     reel: "bg-reel text-ink",
+    danger: "bg-red-600 text-white",
   }[tone];
 
   return (

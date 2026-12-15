@@ -4,6 +4,7 @@ import { ClipboardCheck, ClipboardList, Gift } from "lucide-react";
 
 import { CompletionMilestoneWatcher } from "@/components/level-up";
 import { InstallPodium } from "@/components/install-podium";
+import { Marquee } from "@/components/marquee";
 import { ProgressHero } from "@/components/points-hero";
 import { Stat } from "@/components/ui/stat";
 import { markActiveToday } from "@/lib/activity";
@@ -121,7 +122,20 @@ export default async function DashboardPage() {
           </p>
         )}
       </header>
-      
+
+      {/* The campaign has ended. A moving red band rather than a line of
+          grey copy, so nobody opening the page misses it. The band is
+          decorative to a screen reader, so the same words are said once in
+          text beside it. */}
+      <div>
+        <p className="sr-only">This campaign is closed.</p>
+        <Marquee
+          tone="danger"
+          className="rounded-lg border-red-700"
+          items={Array(6).fill("This campaign is closed")}
+        />
+      </div>
+
 
       <section>
         <SectionHeader title="Your progress" />
