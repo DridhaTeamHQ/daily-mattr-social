@@ -150,11 +150,24 @@ export type CompletionScope = {
    * still read by the column.
    */
   window?: { start: Date; end: Date | null };
+  /**
+   * Measure suspended ambassadors too. Only the Master view asks for this:
+   * it is a record of everything the programme produced, and someone
+   * suspended in V3 still did their V1 work. Every other screen is about who
+   * is working now, so it stays off.
+   */
+  includeSuspended?: boolean;
 };
 
 export async function getCompletionByAmbassador(
   supabase: SupabaseClient,
-  { cohort, period, version: requestedVersion, window }: CompletionScope,
+  {
+    cohort,
+    period,
+    version: requestedVersion,
+    window,
+    includeSuspended = false,
+  }: CompletionScope,
 ) {
   // The run this page is about. Resolved here and not handed in, so the
   // table on /admin/analytics and the CSV behind Download ambassadors cannot
@@ -176,7 +189,7 @@ export async function getCompletionByAmbassador(
           .from("profiles")
           .select("id, full_name, college, batch, created_at, activated_at")
           .eq("role", "ambassador")
-          .eq("status", "active")
+          .in("status", includeSuspended ? ["active", "suspended"] : ["active"])
           .order("id")
           .range(from, to),
       "analytics.profiles",
